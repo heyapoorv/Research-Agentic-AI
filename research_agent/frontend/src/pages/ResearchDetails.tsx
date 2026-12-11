@@ -3,8 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { api } from '../api/client';
-import { ResearchProject, Source, Claim, Report } from '../types/research';
+import { api, SSE_URL } from '../api/client';
+import type { ResearchProject, Source, Claim, Report } from '../types/research';
 import { FileText, CheckCircle, Database, RefreshCw, Check, Loader2, ArrowRight, Trash2 } from 'lucide-react';
 import { SourcesModal, ClaimsModal, ContradictionsModal } from '../components/Modals';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/card';
@@ -13,7 +13,7 @@ import { Badge } from '../components/ui/badge';
 import { ScrollArea } from '../components/ui/scroll-area';
 import { Clock, Activity } from 'lucide-react';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+const API_URL = SSE_URL;
 
 export default function ResearchDetails() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +131,7 @@ export default function ResearchDetails() {
 
   const reviseMutation = useMutation({
     mutationFn: (feedback: string) => api.post(`/research/${id}/runs/${runId}/revise`, { 
-      decision: "REVISE", 
+      decision: "revise", 
       notes: feedback 
     }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['runs', id] }),
@@ -169,6 +169,15 @@ export default function ResearchDetails() {
   };
 
   const progress = getRunProgress(runStatus);
+
+  const currentRun = runs && runs.length > 0 ? runs[0] : null;
+  const elapsedLabel = (() => {
+    if (!currentRun?.created_at || !currentRun?.updated_at) return '--';
+    const ms = Math.max(0, new Date(currentRun.updated_at).getTime() - new Date(currentRun.created_at).getTime());
+    const secs = Math.floor(ms / 1000);
+    const mins = Math.floor(secs / 60);
+    return mins > 0 ? `${mins}m ${secs % 60}s` : `${secs}s`;
+  })();
 
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto animate-in fade-in duration-500 bg-gradient-to-br from-indigo-50/30 via-white to-purple-50/30 min-h-screen p-6 rounded-3xl">
@@ -267,15 +276,15 @@ export default function ResearchDetails() {
             <Card className="shadow-md border-white/50 bg-white/70 backdrop-blur-xl rounded-2xl ring-1 ring-black/5">
               <CardContent className="p-4 flex flex-col items-center justify-center text-center">
                 <Clock className="w-6 h-6 text-indigo-400 mb-2" />
-                <div className="text-2xl font-bold text-neutral-800">2m 14s</div>
+                <div className="text-2xl font-bold text-neutral-800">{elapsedLabel}</div>
                 <div className="text-xs text-neutral-500 uppercase tracking-wide">Execution Time</div>
               </CardContent>
             </Card>
             <Card className="shadow-md border-white/50 bg-white/70 backdrop-blur-xl rounded-2xl ring-1 ring-black/5">
               <CardContent className="p-4 flex flex-col items-center justify-center text-center">
                 <Activity className="w-6 h-6 text-purple-400 mb-2" />
-                <div className="text-2xl font-bold text-neutral-800">32</div>
-                <div className="text-xs text-neutral-500 uppercase tracking-wide">Tool Calls</div>
+                <div className="text-2xl font-bold text-neutral-800">{events.length}</div>
+                <div className="text-xs text-neutral-500 uppercase tracking-wide">Agent Events</div>
               </CardContent>
             </Card>
           </div>

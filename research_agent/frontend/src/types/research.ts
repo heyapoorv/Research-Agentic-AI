@@ -26,20 +26,24 @@ export interface Source {
   id: string;
   run_id: string;
   url: string;
-  title: string;
-  domain: string;
-  content: string;
+  title: string | null;
+  domain: string | null;
+  content?: string;
+  raw_content?: string | null;
   source_type: string;
   reliability: string;
-  published_date: string | null;
+  relevance_score?: number | null;
+  published_date?: string | null;
 }
 
 export interface Claim {
   id: string;
   run_id: string;
-  statement: string;
+  text?: string;
+  statement?: string;
   status: string;
-  confidence: number;
+  confidence_score?: number | null;
+  confidence?: number;
 }
 
 export interface Report {

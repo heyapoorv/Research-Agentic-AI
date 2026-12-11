@@ -7,6 +7,9 @@ Pattern:
   3. Create all tables via Base.metadata.create_all.
   4. Yield an httpx AsyncClient.
 """
+import os
+os.environ.setdefault("TOOL_EXECUTION_MODE", "local")
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -15,7 +18,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import app.models  # noqa: F401 — ensures all tables are registered on Base.metadata
 from app.api.main import create_app
 from app.core.database import Base, override_engine
-from app.core.dependencies import get_current_user_id, get_db
+from app.core.dependencies import (
+    get_current_user_id,
+    get_db,
+    rate_limit_creation,
+    require_current_user,
+    require_current_user_id,
+)
+from app.models.enums import UserRole
+from app.models.user import User
 
 from app.celery_app import celery_app
 
@@ -52,12 +63,28 @@ async def test_app():
                 await session.rollback()
                 raise
 
-    # Override auth to always return the test user ID
+    # Override auth to always return the test user / ID
     async def override_auth():
         return TEST_USER_ID
 
+    async def override_user():
+        return User(
+            id=TEST_USER_ID,
+            email="test@example.com",
+            hashed_password="x",
+            full_name="Test User",
+            role=UserRole.RESEARCHER,
+            is_active=True,
+        )
+
+    async def override_rate_limit():
+        return None
+
     application.dependency_overrides[get_db] = override_get_db
     application.dependency_overrides[get_current_user_id] = override_auth
+    application.dependency_overrides[require_current_user_id] = override_auth
+    application.dependency_overrides[require_current_user] = override_user
+    application.dependency_overrides[rate_limit_creation] = override_rate_limit
 
     yield application
 

@@ -115,6 +115,9 @@ async def handle_call_tool(
                 html, source_url=url, chunk_size=chunk_size, chunk_overlap=chunk_overlap
             )
             out_data = processed.model_dump()
+            out_data["url"] = url
+            out_data["title"] = processed.metadata.title
+            out_data["text"] = "\n\n".join(c.text for c in processed.chunks)
 
         elif name == "extract_document":
             if url.lower().endswith(".pdf"):

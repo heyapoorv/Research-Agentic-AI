@@ -12,6 +12,7 @@ from schemas import (
     ProcessedDocument,
 )
 from providers.base import DocumentProcessor
+from providers.ssrf import validate_url_ssrf
 
 logger = structlog.get_logger(__name__)
 
@@ -53,7 +54,17 @@ class _TextExtractor(HTMLParser):
 class WebProcessor(DocumentProcessor):
 
     async def fetch_webpage(self, url: str) -> str:
-        async with httpx.AsyncClient(follow_redirects=True) as client:
+        if not validate_url_ssrf(url):
+            raise ValueError(f"Blocked potentially unsafe URL: {url}")
+
+        async def _ssrf_hook(request: httpx.Request) -> None:
+            if not validate_url_ssrf(str(request.url)):
+                raise ValueError(f"SSRF blocked redirect to unsafe URL: {request.url}")
+
+        async with httpx.AsyncClient(
+            follow_redirects=True,
+            event_hooks={"request": [_ssrf_hook]},
+        ) as client:
             resp = await client.get(url, timeout=15.0)
             resp.raise_for_status()
             return resp.text

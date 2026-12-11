@@ -16,18 +16,38 @@ from schemas import (
     ProcessedDocument,
 )
 from providers.base import DocumentProcessor
+from providers.ssrf import validate_url_ssrf
 
 logger = structlog.get_logger(__name__)
 
 
 class PdfProcessor(DocumentProcessor):
-    
+
+    MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
+
     async def download_pdf(self, url: str) -> bytes:
-        """Download a PDF into memory."""
-        async with httpx.AsyncClient(follow_redirects=True) as client:
-            resp = await client.get(url, timeout=30.0)
-            resp.raise_for_status()
-            return resp.content
+        """Download a PDF into memory with SSRF and size guards."""
+        if not validate_url_ssrf(url):
+            raise ValueError(f"Blocked potentially unsafe URL: {url}")
+
+        async def _ssrf_hook(request: httpx.Request) -> None:
+            if not validate_url_ssrf(str(request.url)):
+                raise ValueError(f"SSRF blocked redirect to unsafe URL: {request.url}")
+
+        async with httpx.AsyncClient(
+            follow_redirects=True,
+            event_hooks={"request": [_ssrf_hook]},
+        ) as client:
+            async with client.stream("GET", url, timeout=30.0) as resp:
+                resp.raise_for_status()
+                buf = io.BytesIO()
+                total = 0
+                async for chunk in resp.aiter_bytes(chunk_size=8192):
+                    total += len(chunk)
+                    if total > self.MAX_PDF_BYTES:
+                        raise ValueError("PDF exceeds maximum allowed size of 20MB")
+                    buf.write(chunk)
+                return buf.getvalue()
 
     def process_pdf_bytes(
         self,

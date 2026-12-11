@@ -51,6 +51,7 @@ class Claim(BaseModel):
     claim_type: str
     importance: str
     research_id: str
+    related_evidence_ids: list[str] = Field(default_factory=list)
 
 
 class ClaimEvidenceRelationship(BaseModel):
@@ -117,17 +118,18 @@ async def execute_extraction_task(
     
     for c in valid_claims:
         global_cid = str(uuid.uuid4())
+        mapped_evidence_ids = [evidence_id_map[local_eid] for local_eid in c.related_evidence_ids]
         final_claims.append(Claim(
             claim_id=global_cid,
             claim_text=c.claim_text,
             claim_type=c.claim_type,
             importance=c.importance,
-            research_id=research_id
+            research_id=research_id,
+            related_evidence_ids=mapped_evidence_ids,
         ))
         
         # Build relationships
-        for local_eid in c.related_evidence_ids:
-            global_eid = evidence_id_map[local_eid]
+        for global_eid in mapped_evidence_ids:
             relationships.append(ClaimEvidenceRelationship(
                 claim_id=global_cid,
                 evidence_id=global_eid,

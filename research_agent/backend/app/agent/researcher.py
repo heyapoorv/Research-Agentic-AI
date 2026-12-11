@@ -96,6 +96,7 @@ async def execute_research_task(task: dict, llm: LLMProvider) -> dict:
                 results = search_res.data.get("results", [])
                 for r in results:
                     raw_sources.append({
+                        "id": str(uuid.uuid4()),
                         "url": r.get("url", f"https://example.com/{uuid.uuid4()}"),
                         "snippet": r.get("snippet", f"Snippet for {q}"),
                         "title": r.get("title", "Source Title")
@@ -104,12 +105,18 @@ async def execute_research_task(task: dict, llm: LLMProvider) -> dict:
         if not raw_sources:
             # Fallback to mock search sources if tool returned empty (e.g. offline/testing)
             raw_sources = [
-                {"url": f"https://example.com/{uuid.uuid4()}", "snippet": f"Mock snippet for {q}", "title": "Mock Title"}
+                {
+                    "id": str(uuid.uuid4()),
+                    "url": f"https://example.com/{uuid.uuid4()}",
+                    "snippet": f"Mock snippet for {q}",
+                    "title": "Mock Title",
+                }
                 for q in queries
             ]
 
         # 3. Score Sources
         scored_sources = []
+        scoring_failures = 0
         for src in raw_sources:
             try:
                 score = await score_source(src["snippet"], task.get("objective", ""), llm)
@@ -117,12 +124,13 @@ async def execute_research_task(task: dict, llm: LLMProvider) -> dict:
                     src["score"] = score.total_score
                     scored_sources.append(src)
             except Exception as e:
+                scoring_failures += 1
                 logger.warning("scoring_failed", error=str(e))
 
-        # Sort by highest score — lower threshold since these are mock sources
+        # Sort by highest score
         scored_sources.sort(key=lambda x: x.get("score", 0), reverse=True)
-        # If scoring filtered everything out, keep original sources as fallback
-        if not scored_sources:
+        # Only fall back to unscored sources if scoring itself errored for all sources
+        if not scored_sources and raw_sources and scoring_failures == len(raw_sources):
             scored_sources = [{**s, "score": 50} for s in raw_sources]
         top_sources = scored_sources[:3]  # Take top 3 sources
 
@@ -133,11 +141,15 @@ async def execute_research_task(task: dict, llm: LLMProvider) -> dict:
                 FetchWebpageInput(url=src["url"]),
                 agent_name="researcher"
             )
-            # FetchWebpageOutput uses 'text' field (not 'content')
+            text = ""
             if fetch_res.status == ToolStatus.SUCCESS and fetch_res.data:
-                text = fetch_res.data.get("text") or fetch_res.data.get("content", "")
-            else:
-                text = ""
+                text = fetch_res.data.get("text") or ""
+                if not text and isinstance(fetch_res.data.get("chunks"), list):
+                    text = "\n\n".join(
+                        c.get("text", "") for c in fetch_res.data["chunks"] if isinstance(c, dict) and c.get("text")
+                    )
+                if not text:
+                    text = fetch_res.data.get("content", "")
 
             # If we got no real content (e.g. mock URLs, blocked sites), use the snippet as content
             if not text or len(text.strip()) < 50:
@@ -147,7 +159,7 @@ async def execute_research_task(task: dict, llm: LLMProvider) -> dict:
             result["chunks"].append({
                 "chunk_id": str(uuid.uuid4()),
                 "text": text,
-                "source_id": src["url"]
+                "source_id": src["id"],
             })
 
     except Exception as exc:

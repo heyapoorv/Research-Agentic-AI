@@ -245,7 +245,8 @@ def test_registry_function_schemas():
 # ── ToolExecutor ──────────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_executor_runs_tool_successfully():
+async def test_executor_runs_tool_successfully(monkeypatch):
+    monkeypatch.setenv("TOOL_EXECUTION_MODE", "local")
     registry = build_default_registry()
     executor = ToolExecutor(registry=registry)
     result = await executor.run(
@@ -268,7 +269,8 @@ async def test_executor_returns_failed_on_unknown_tool():
 
 
 @pytest.mark.asyncio
-async def test_executor_enforces_permissions():
+async def test_executor_enforces_permissions(monkeypatch):
+    monkeypatch.setenv("TOOL_EXECUTION_MODE", "local")
     registry = build_default_registry()
     # Agent with NO permissions
     executor = ToolExecutor(registry=registry, agent_permissions=[])
@@ -282,8 +284,9 @@ async def test_executor_enforces_permissions():
 
 
 @pytest.mark.asyncio
-async def test_executor_unrestricted_when_permissions_none():
+async def test_executor_unrestricted_when_permissions_none(monkeypatch):
     """None permissions = development mode (no restriction)."""
+    monkeypatch.setenv("TOOL_EXECUTION_MODE", "local")
     registry = build_default_registry()
     executor = ToolExecutor(registry=registry, agent_permissions=None)
     result = await executor.run("search_web", SearchWebInput(query="test"))

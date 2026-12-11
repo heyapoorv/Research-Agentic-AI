@@ -220,11 +220,11 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - S3_ENDPOINT=http://minio:9000
       - TOOL_EXECUTION_MODE=mcp
-      - SEARCH_MCP_URL=http://host.docker.internal:8001
-      - DOCUMENT_MCP_URL=http://host.docker.internal:8002
-      - KNOWLEDGE_MCP_URL=http://host.docker.internal:8003
-      - CITATION_MCP_URL=http://host.docker.internal:8004
-      - OMNIROUTE_MCP_URL=http://host.docker.internal:8005
+      - SEARCH_MCP_URL=http://search-mcp:8001
+      - DOCUMENT_MCP_URL=http://document-mcp:8002
+      - KNOWLEDGE_MCP_URL=http://knowledge-mcp:8003
+      - CITATION_MCP_URL=http://citation-mcp:8004
+      - OMNIROUTE_MCP_URL=http://omniroute-mcp:8005
     ports:
       - "8000:8000"
     healthcheck:
@@ -249,11 +249,11 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - S3_ENDPOINT=http://minio:9000
       - TOOL_EXECUTION_MODE=mcp
-      - SEARCH_MCP_URL=http://host.docker.internal:8001
-      - DOCUMENT_MCP_URL=http://host.docker.internal:8002
-      - KNOWLEDGE_MCP_URL=http://host.docker.internal:8003
-      - CITATION_MCP_URL=http://host.docker.internal:8004
-      - OMNIROUTE_MCP_URL=http://host.docker.internal:8005
+      - SEARCH_MCP_URL=http://search-mcp:8001
+      - DOCUMENT_MCP_URL=http://document-mcp:8002
+      - KNOWLEDGE_MCP_URL=http://knowledge-mcp:8003
+      - CITATION_MCP_URL=http://citation-mcp:8004
+      - OMNIROUTE_MCP_URL=http://omniroute-mcp:8005
     networks:
       - research-net
     depends_on:

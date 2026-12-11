@@ -4,6 +4,7 @@ Redis-backed rate limiting middleware.
 from fastapi import Request, HTTPException, status
 import redis.asyncio as redis
 import time
+import uuid
 from typing import Optional
 
 from app.core.config import settings
@@ -48,8 +49,8 @@ class RateLimiter:
                 headers={"Retry-After": str(self.window_seconds)}
             )
             
-        # Add current request to the sorted set
-        await client.zadd(key, {str(current_time): current_time})
+        # Add current request with a unique member ID so multiple requests in the same second count
+        await client.zadd(key, {f"{current_time}:{uuid.uuid4().hex[:8]}": current_time})
         await client.expire(key, self.window_seconds)
 
 # Pre-configured limiters

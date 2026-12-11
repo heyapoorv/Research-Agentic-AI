@@ -31,11 +31,17 @@ async def planner_node(state: ResearchState) -> dict:
         logger.error("planner_failed")
         return {"current_agent": "planner", "errors": ["Planner failed to generate valid output"], "progress": 0.1}
 
-    # Map PlannerTasks to ResearchTasks for the state
+    # Map PlannerTasks to ResearchTasks for the state (ensure unique task_ids across revisions)
+    import uuid
+    existing_ids = {t.get("task_id") for t in state.get("tasks", [])}
     mapped_tasks = []
     for t in plan.research_tasks:
+        tid = t.task_id
+        if tid in existing_ids:
+            tid = f"{tid}_{uuid.uuid4().hex[:6]}"
+        existing_ids.add(tid)
         mapped_tasks.append(ResearchTask(
-            task_id=t.task_id,
+            task_id=tid,
             description=t.question,
             status="pending",
             assigned_to=None
@@ -156,8 +162,8 @@ async def completeness_check_node(state: ResearchState) -> dict:
     
     # We must preserve existing tasks and append new ones because tasks is not Annotated with operator.add
     existing_tasks = state.get("tasks", [])
+    new_tasks = []
     if not decision.is_complete and decision.follow_up_tasks:
-        new_tasks = []
         for t in decision.follow_up_tasks:
             t_dict = t.model_dump()
             t_dict["status"] = "pending"
@@ -166,7 +172,7 @@ async def completeness_check_node(state: ResearchState) -> dict:
     else:
         updated_tasks = existing_tasks
         
-    logger.info("node_execution_completed", node="completeness_check", is_complete=decision.is_complete, new_tasks_count=len(new_tasks) if not decision.is_complete else 0)
+    logger.info("node_execution_completed", node="completeness_check", is_complete=decision.is_complete, new_tasks_count=len(new_tasks))
     return {
         "current_agent": "controller",
         "iteration_count": iteration + 1,
@@ -225,10 +231,8 @@ async def report_generation_node(state: ResearchState) -> dict:
         llm=llm
     )
     
-    # We store is_valid in the state errors if it failed
-    errors = state.get("errors", [])
-    if not is_valid:
-        errors.append("citation_validation_failed")
+    # errors uses operator.add reducer — only return newly generated errors
+    new_errors = ["citation_validation_failed"] if not is_valid else []
         
     logger.info("node_execution_completed", node="report_generation", is_valid=is_valid, correctness=correctness)
     return {
@@ -237,7 +241,7 @@ async def report_generation_node(state: ResearchState) -> dict:
         "citations": citations,
         "citation_correctness": correctness,
         "citation_completeness": completeness,
-        "errors": errors,
+        "errors": new_errors,
         "progress": 0.95
     }
 

@@ -1,6 +1,7 @@
 pytest
 pytest-asyncio
 aiosqlite
+respx
 ruff
 mypy
 black

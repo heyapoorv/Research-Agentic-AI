@@ -1,8 +1,22 @@
-const API_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+function normalizeApiBase(raw?: string): string {
+  if (!raw) return '/api/v1';
+  const trimmed = raw.replace(/\/+$/, '');
+  return trimmed.endsWith('/api/v1') ? trimmed : `${trimmed}/api/v1`;
+}
+
+export const API_URL = normalizeApiBase(import.meta.env.VITE_API_BASE_URL);
+export const SSE_URL = normalizeApiBase(
+  import.meta.env.VITE_SSE_BASE_URL || import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL
+);
 
 export class ApiError extends Error {
-  constructor(public status: number, public data: any) {
+  status: number;
+  data: any;
+
+  constructor(status: number, data: any) {
     super(`API Error: ${status}`);
+    this.status = status;
+    this.data = data;
   }
 }
 

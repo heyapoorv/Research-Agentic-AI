@@ -17,8 +17,23 @@ async def test_mcp_client_call_tool_success():
             })
         )
         result = await client.call_tool("search_web", {"query": "test"})
-        assert "content" in result
-        assert "query" in result["content"]
+        assert result == {"query": "test", "results": []}
+
+
+@pytest.mark.asyncio
+async def test_mcp_client_call_tool_plain_text():
+    client = HttpMCPClient(base_url="http://mock-mcp", server_name="mock")
+    with respx.mock:
+        respx.post("http://mock-mcp/mcp").mock(
+            return_value=httpx.Response(200, json={
+                "jsonrpc": "2.0",
+                "result": [
+                    {"type": "text", "text": "plain text response"}
+                ]
+            })
+        )
+        result = await client.call_tool("search_web", {"query": "test"})
+        assert result == {"content": "plain text response"}
 
 @pytest.mark.asyncio
 async def test_mcp_client_call_tool_error_response():

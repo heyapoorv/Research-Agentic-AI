@@ -194,6 +194,7 @@ class ResearchService:
         ]
 
     async def approve_run(self, run_id: str, owner_id: str, data: "ResearchApprovalRequest") -> ResearchRunResponse:
+        import json
         run = await self._get_run_or_404(run_id, owner_id)
         if run.status != RunStatus.AWAITING_REVIEW:
             raise StateError(f"Run '{run_id}' is not awaiting review.")
@@ -204,13 +205,12 @@ class ResearchService:
             agent_name="human",
             event_type=AgentEventType.HUMAN_INTERVENTION,
             node_name="human_approval",
-            details={"decision": "approve", "notes": data.notes}
+            payload_json=json.dumps({"decision": "approve", "notes": data.notes}),
         )
         
         # Update Report if it exists
         report = await self._reports.get_by_run(run_id)
         if report:
-            # We don't have update on report directly but we can use session
             report.approval_decision = "approve"
             report.reviewer_notes = data.notes
             report.status = ReportStatus.APPROVED
@@ -227,20 +227,28 @@ class ResearchService:
         from app.agent.graph import build_research_graph
         
         dsn = settings.database_url.replace("postgresql+asyncpg", "postgresql")
-        async with AsyncConnectionPool(dsn, max_size=2) as pool:
+        async with AsyncConnectionPool(
+            dsn,
+            max_size=2,
+            kwargs={"autocommit": True, "prepare_threshold": 0},
+        ) as pool:
             checkpointer = AsyncPostgresSaver(pool)
             await checkpointer.setup()
             graph = build_research_graph(checkpointer=checkpointer)
             config = {"configurable": {"thread_id": run_id}}
-            graph.update_state(config, {"human_approval": True}, as_node="human_approval")
+            await graph.aupdate_state(config, {"human_approval": True}, as_node="human_approval")
             
         # Enqueue job to resume execution
         from app.workers.research_tasks import enqueue_research_run
-        enqueue_research_run(run_id)
+        enqueue_research_run(run_id, is_resume=True)
         
         return ResearchRunResponse.model_validate(updated)
 
     async def revise_run(self, run_id: str, owner_id: str, data: "ResearchRevisionRequest") -> ResearchRunResponse:
+        import json
+        import uuid
+        from app.models.enums import HumanReviewDecision
+
         run = await self._get_run_or_404(run_id, owner_id)
         if run.status != RunStatus.AWAITING_REVIEW:
             raise StateError(f"Run '{run_id}' is not awaiting review.")
@@ -251,16 +259,28 @@ class ResearchService:
             agent_name="human",
             event_type=AgentEventType.HUMAN_INTERVENTION,
             node_name="human_approval",
-            details={"decision": data.decision.value, "notes": data.notes, "new_scope": data.new_scope_query}
+            payload_json=json.dumps({
+                "decision": data.decision.value,
+                "notes": data.notes,
+                "new_scope": data.new_scope_query,
+            }),
         )
         
         report = await self._reports.get_by_run(run_id)
         if report:
             report.approval_decision = data.decision.value
             report.reviewer_notes = data.notes
-            report.status = ReportStatus.REVISED
+            report.status = (
+                ReportStatus.REJECTED
+                if data.decision == HumanReviewDecision.REJECT
+                else ReportStatus.REVISED
+            )
             self._session.add(report)
             await self._session.commit()
+
+        if data.decision == HumanReviewDecision.REJECT:
+            updated = await self._runs.update_status(run_id, RunStatus.CANCELLED)
+            return ResearchRunResponse.model_validate(updated)
             
         updated = await self._runs.update_status(run_id, RunStatus.PLANNING)
         
@@ -270,24 +290,39 @@ class ResearchService:
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
         from app.agent.graph import build_research_graph
         
-        state_update = {
-            "human_approval": False,
-            "revision_action": data.decision.value
-        }
-        if data.decision == "modify_scope" and data.new_scope_query:
-            state_update["user_query"] = data.new_scope_query
-            
         dsn = settings.database_url.replace("postgresql+asyncpg", "postgresql")
-        async with AsyncConnectionPool(dsn, max_size=2) as pool:
+        async with AsyncConnectionPool(
+            dsn,
+            max_size=2,
+            kwargs={"autocommit": True, "prepare_threshold": 0},
+        ) as pool:
             checkpointer = AsyncPostgresSaver(pool)
             await checkpointer.setup()
             graph = build_research_graph(checkpointer=checkpointer)
             config = {"configurable": {"thread_id": run_id}}
-            graph.update_state(config, state_update, as_node="human_approval")
+
+            state_update: dict = {
+                "human_approval": False,
+                "revision_action": data.decision.value,
+            }
+            if data.decision == HumanReviewDecision.MODIFY_SCOPE and data.new_scope_query:
+                state_update["user_query"] = data.new_scope_query
+            elif data.notes:
+                current_state = await graph.aget_state(config)
+                existing_tasks = list((current_state.values or {}).get("tasks", []))
+                existing_tasks.append({
+                    "task_id": f"rev_{uuid.uuid4().hex[:8]}",
+                    "description": f"Address reviewer feedback: {data.notes}",
+                    "status": "pending",
+                    "assigned_to": None,
+                })
+                state_update["tasks"] = existing_tasks
+
+            await graph.aupdate_state(config, state_update, as_node="human_approval")
             
         # Enqueue job to resume execution
         from app.workers.research_tasks import enqueue_research_run
-        enqueue_research_run(run_id)
+        enqueue_research_run(run_id, is_resume=True)
         
         return ResearchRunResponse.model_validate(updated)
 

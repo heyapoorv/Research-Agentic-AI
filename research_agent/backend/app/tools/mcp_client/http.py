@@ -83,14 +83,22 @@ class HttpMCPClient(MCPClient):
             )
 
         result = body.get("result", {})
-        # MCP content blocks → flatten to plain dict
+        # MCP content blocks → parse JSON payload when structured, else flatten to {"content": ...}
         if isinstance(result, list):
             texts = [
                 block.get("text", "")
                 for block in result
                 if block.get("type") == "text"
             ]
-            return {"content": "\n".join(texts)}
+            joined = "\n".join(texts)
+            if len(texts) == 1 and texts[0].lstrip().startswith("{"):
+                try:
+                    parsed = json.loads(texts[0])
+                    if isinstance(parsed, dict):
+                        return parsed
+                except json.JSONDecodeError:
+                    pass
+            return {"content": joined}
         return result
 
     async def list_tools(self) -> list[dict[str, Any]]:

@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Plus, Clock, Search, Beaker, Trash2, Loader2 } from 'lucide-react';
 import { api } from '../api/client';
-import { ResearchProject } from '../types/research';
+import type { ResearchProject } from '../types/research';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/card';
