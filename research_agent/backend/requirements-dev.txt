@@ -1,0 +1,7 @@
+pytest
+pytest-asyncio
+aiosqlite
+ruff
+mypy
+black
+

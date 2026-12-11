@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets — NEVER copy into image
+.env
+.env.*
+secrets/
+*.pem
+*.key
+
+# Development only
+*.log
+.git/
+.gitignore
+README.md
+docs/
+tests/
+evaluation_reports/
+
+# IDE
+.idea/
+.vscode/
+*.swp

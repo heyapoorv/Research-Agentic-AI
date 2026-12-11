@@ -1,0 +1,63 @@
+# ── Core API ──────────────────────────────────────────────────────────────────
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+
+fastapi[standard]
+uvicorn[standard]
+pydantic[email]
+pydantic-settings
+python-multipart
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy[asyncio]
+alembic
+asyncpg
+psycopg[binary]
+psycopg-pool
+
+# ── Async Worker (Celery) ─────────────────────────────────────────────────────
+celery[redis]
+
+# ── HTTP Client ───────────────────────────────────────────────────────────────
+httpx
+
+# ── LangGraph / LangChain ────────────────────────────────────────────────────
+langgraph
+langchain
+langchain-google-genai
+langgraph-checkpoint-postgres
+
+# ── LLM — Google Gemini ─────────────────────────────────────────────────────
+google-generativeai
+
+# ── Search ────────────────────────────────────────────────────────────────────
+tavily-python
+
+# ── Document Processing ───────────────────────────────────────────────────────
+trafilatura
+beautifulsoup4
+pymupdf
+
+# ── Vector DB ────────────────────────────────────────────────────────────────
+qdrant-client
+
+# ── Embeddings / Reranking ───────────────────────────────────────────────────
+sentence-transformers
+
+# ── Object Storage ────────────────────────────────────────────────────────────
+boto3
+
+# ── Redis (pub/sub + cache) ───────────────────────────────────────────────────
+redis[hiredis]
+
+# ── Auth ──────────────────────────────────────────────────────────────────────
+PyJWT
+passlib[bcrypt]
+bcrypt==3.2.2
+
+# ── Observability ─────────────────────────────────────────────────────────────
+structlog
+prometheus-client
+
+# ── Resilience ────────────────────────────────────────────────────────────────
+tenacity
